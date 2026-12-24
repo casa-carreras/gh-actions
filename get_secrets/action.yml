@@ -48,6 +48,8 @@ runs:
       shell: bash
       env:
         BW_PASSWORD: ${{ inputs.vault-master-password }}
+        BW_CLIENTID: ${{ inputs.bw-client-id }}
+        BW_CLIENTSECRET: ${{ inputs.bw-client-secret }}
         VAULT-FOLDERS: ${{ inputs.vault-folders }}
       run: |
         # Doker-Secrets
@@ -56,13 +58,14 @@ runs:
         IFS=',' read -ra ADDR <<< "${{env.VAULT-FOLDERS}}"
         for i in "${ADDR[@]}"; do
           echo "# process folder: $i"
-          # A veces la bóveda llega vacía justo después de entrar: sincronizar y volver a probar
-          for n in 1 2 3 4 5; do
-            ./bw sync > /dev/null || true
+          # Hay sesiones de bw 1.22 que devuelven la carpeta vacía y siguen así hasta entrar de nuevo
+          for n in 1 2 3 4 5 6; do
             ./bw list items --folderid $i | jq -r  > $i.json
             if [ "$(jq length $i.json)" -gt 0 ]; then break; fi
-            echo "Vacia, intento $n"
-            sleep 5
+            echo "Vacia, intento $n: entrar otra vez"
+            ./bw logout > /dev/null
+            ./bw login --apikey > /dev/null
+            export BW_SESSION=$(./bw unlock --passwordenv BW_PASSWORD --raw)
           done
         done
 
