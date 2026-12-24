@@ -2,9 +2,8 @@ name: 'Get secrets'
 description: 'Get secrets from bw'
 inputs:
   bw-cli-path:
-    description: 'Bw cli path'
-    required: true
-    default:  https://github.com/bitwarden/cli/releases/download/v1.22.1/bw-linux-1.22.1.zip
+    description: 'Ya no se usa: bw se instala con npm'
+    required: false
   bw-client-id:
     description: 'Bw client id'
     required: true
@@ -21,19 +20,14 @@ inputs:
     description: 'Folders with secrets in vault'
     required: true
     default: efd16240-169d-435a-960d-37a8f5128efa
-
 runs:
   using: "composite"
   steps:
     - name: Install bw cli
       shell: bash
       run: |
-        wget -O bw-cli.zip ${{ inputs.bw-cli-path }}
-        unzip bw-cli.zip
-        rm -rf bw-cli.zip
-        chmod +x bw
-
-        ./bw --version
+        npm install -g @bitwarden/cli@2026.7.0
+        bw --version
 
     - name: bw login
       shell: bash
@@ -41,35 +35,26 @@ runs:
         BW_CLIENTID: ${{ inputs.bw-client-id }}
         BW_CLIENTSECRET: ${{ inputs.bw-client-secret }}
       run: |
-        ./bw config server ${{inputs.vault-url}}
-        ./bw login --apikey
+        bw config server ${{inputs.vault-url}}
+        bw login --apikey
 
     - name: Get secrets
       shell: bash
       env:
         BW_PASSWORD: ${{ inputs.vault-master-password }}
-        BW_CLIENTID: ${{ inputs.bw-client-id }}
-        BW_CLIENTSECRET: ${{ inputs.bw-client-secret }}
         VAULT-FOLDERS: ${{ inputs.vault-folders }}
       run: |
         # Doker-Secrets
-        export BW_SESSION=$(./bw unlock --passwordenv BW_PASSWORD --raw)
+        export BW_SESSION=$(bw unlock --passwordenv BW_PASSWORD --raw)
+        bw sync --session $BW_SESSION
 
         IFS=',' read -ra ADDR <<< "${{env.VAULT-FOLDERS}}"
         for i in "${ADDR[@]}"; do
           echo "# process folder: $i"
-          # Hay sesiones de bw 1.22 que devuelven la carpeta vacía y siguen así hasta entrar de nuevo
-          for n in 1 2 3 4 5 6; do
-            ./bw list items --folderid $i | jq -r  > $i.json
-            if [ "$(jq length $i.json)" -gt 0 ]; then break; fi
-            echo "Vacia, intento $n: entrar otra vez"
-            ./bw logout > /dev/null
-            ./bw login --apikey > /dev/null
-            export BW_SESSION=$(./bw unlock --passwordenv BW_PASSWORD --raw)
-          done
+          bw list items --folderid $i | jq -r  > $i.json
         done
 
-        ./bw logout
+        bw logout
         ls -la
 
     - name: Generate secrets
@@ -124,6 +109,7 @@ runs:
       id: set-secrets
       shell: bash
       run: |
+        [ -n "$GH_TOKEN" ] || { echo "Sin GH_PAT_TOKEN: no se copian los secretos a GitHub"; exit 0; }
         for i in *.txt; do
             [ -f "$i" ] || break
             gh secret set ${i%.txt} < $i
