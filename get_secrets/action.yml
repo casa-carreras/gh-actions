@@ -26,7 +26,8 @@ runs:
     - name: Install bw cli
       shell: bash
       run: |
-        npm install -g @bitwarden/cli@2026.7.0
+        # Debe ir a la par de Vaultwarden (1.36.0): con una mas nueva no se entienden
+        npm install -g @bitwarden/cli@2026.4.2
         bw --version
 
     - name: bw login
